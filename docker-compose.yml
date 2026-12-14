@@ -1,0 +1,36 @@
+services:
+    # backend:
+    #     restart: unless-stopped
+    #     image: wallet_backend:v0.0.0
+    #     container_name: wallet_backend
+    #     ports:
+    #         - "7222:7111"
+    #     extends:
+    #         file: docker-compose-base.yml
+    #         service: base
+    #     depends_on:
+    #         db:
+    #             condition: service_healthy
+
+    db:
+        image: postgres:17
+        container_name: wallet_db
+        restart: always
+        environment:
+            POSTGRES_DB: wallet
+            POSTGRES_USER: user
+            POSTGRES_PASSWORD: "0000"
+        ports:
+            - "7555:5432"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+            start_period: 10s
+
+
+volumes:
+    postgres_data:

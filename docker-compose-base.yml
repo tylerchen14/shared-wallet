@@ -1,0 +1,8 @@
+services:
+    base:
+        environment:
+            DB_HOST: wallet_db
+            DB_PORT: 5432
+            DB_NAME: ${DB_NAME}
+            DB_USER: ${DB_USER}
+            DB_PASSWORD: ${DB_PASSWORD}

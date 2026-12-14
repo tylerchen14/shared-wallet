@@ -1,0 +1,48 @@
+package com.tyler.shared_wallet.wallet;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import com.tyler.shared_wallet.base.BaseEntity;
+import com.tyler.shared_wallet.wallet_transaction.WalletTransaction;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "wallet")
+public class Wallet extends BaseEntity {
+
+  @Id
+  @Column(nullable = false, updatable = false)
+  private String id;
+
+  @Column(nullable = false)
+  private String name;
+
+  @OneToMany(mappedBy = "wallet")
+  private List<WalletTransaction> transactions = new ArrayList<>();
+
+  protected Wallet() {}
+
+  public Wallet(String name) {
+    this.id = "wallet_" + UUID.randomUUID();
+    this.name = name;
+  }
+
+  public String getId() {
+    return id;
+  }
+
+  public String getName() {
+    return name;
+  }
+
+  public List<WalletTransaction> getTransactions() {
+    return transactions;
+  }
+}

@@ -1,0 +1,128 @@
+package com.tyler.shared_wallet.wallet_transaction;
+
+import com.tyler.shared_wallet.wallet.Wallet;
+import com.tyler.shared_wallet.wallet.WalletRepo;
+import com.tyler.shared_wallet.wallet_transaction.dto.WalletTransactionRequest;
+import com.tyler.shared_wallet.wallet_transaction.dto.WalletTransactionResponse;
+import com.tyler.shared_wallet.wallet_transaction.enums.WalletTransactionEnums.TransactionType;
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class WalletTransactionService {
+
+  private final WalletTransactionRepo repo;
+  private final WalletTransactionMapper mapper;
+
+  private final WalletRepo wallet_repo;
+
+  public WalletTransactionService(
+      WalletTransactionRepo repo, WalletTransactionMapper mapper, WalletRepo wallet_repo) {
+    this.repo = repo;
+    this.mapper = mapper;
+    this.wallet_repo = wallet_repo;
+  }
+
+  public List<WalletTransactionResponse> search(WalletTransactionRequest.SEARCH data) {
+
+    Specification<WalletTransaction> spec =
+        (root, query, cb) -> {
+          List<Predicate> conditions = new ArrayList<>();
+
+          if (data.id() != null && !data.id().isBlank()) {
+            conditions.add(cb.equal(root.get("id"), data.id()));
+          }
+
+          if (data.type() != null) {
+            conditions.add(cb.equal(root.get("type"), data.type()));
+          }
+
+          if (data.name() != null && !data.name().isBlank()) {
+            conditions.add(cb.equal(root.get("name"), data.name()));
+          }
+
+          if (!Boolean.TRUE.equals(data.includeReversed())) {
+            conditions.add(cb.isNull(root.get("reversalOf")));
+
+            var reversalQuery = query.subquery(Integer.class);
+            var reversal = reversalQuery.from(WalletTransaction.class);
+
+            reversalQuery
+                .select(cb.literal(1))
+                .where(cb.equal(reversal.get("reversalOf").get("id"), root.get("id")));
+
+            conditions.add(cb.not(cb.exists(reversalQuery)));
+          }
+
+          return cb.and(conditions.toArray(Predicate[]::new));
+        };
+    return repo.findAll(spec).stream().map(mapper::toResponse).toList();
+  }
+
+  @Transactional
+  public List<WalletTransactionResponse> batch_create(WalletTransactionRequest.CREATE data) {
+    List<WalletTransaction> transactions = new ArrayList<>();
+
+    for (var item : data.transaction()) {
+      Wallet wallet =
+          wallet_repo
+              .findById(item.wallet_id())
+              .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到錢包"));
+
+      transactions.add(
+          new WalletTransaction(item.type(), item.name(), item.amount(), wallet, null));
+    }
+
+    return repo.saveAll(transactions).stream().map(mapper::toResponse).toList();
+  }
+
+  @Transactional
+  public WalletTransactionResponse reverse(String transactionId) {
+    WalletTransaction original =
+        repo.findById(transactionId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此交易"));
+
+    if (original.getReversalOf() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "沖銷交易不可再次沖銷");
+    }
+
+    if (repo.existsByReversalOf_Id(transactionId)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "此交易已被沖銷");
+    }
+
+    TransactionType reverseType =
+        switch (original.getType()) {
+          case TOP_UP -> TransactionType.EXPENSE;
+          case EXPENSE -> TransactionType.TOP_UP;
+        };
+
+    WalletTransaction reversal =
+        new WalletTransaction(
+            reverseType, original.getName(), original.getAmount(), original.getWallet(), original);
+
+    return mapper.toResponse(repo.save(reversal));
+  }
+
+  @Transactional
+  public WalletTransactionResponse update(
+      String transactionId, WalletTransactionRequest.UPDATE data) {
+
+    WalletTransaction transaction =
+        repo.findById(transactionId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到交易項目"));
+
+    if (transaction.getReversalOf() != null || repo.existsByReversalOf_Id(transactionId)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "已沖銷的原交易與沖銷交易都不可修改");
+    }
+
+    mapper.update(transaction, data);
+
+    return mapper.toResponse(transaction);
+  }
+}
