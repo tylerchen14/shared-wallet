@@ -52,8 +52,12 @@ public class User extends BaseEntity {
     return account;
   }
 
-  public String getRole() {
-    return role.name();
+  public String getPasswordHash() {
+    return passwordHash;
+  }
+
+  public UserRole getRole() {
+    return role;
   }
 
   public void setName(String name) {
