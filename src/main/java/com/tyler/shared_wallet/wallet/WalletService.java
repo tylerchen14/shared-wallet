@@ -45,7 +45,7 @@ public class WalletService {
     this.member_repo = member_repo;
   }
 
-  public List<WalletSearchResponse> search(WalletRequest.SEARCH data) {
+  public List<WalletSearchResponse> search(String userId, WalletRequest.SEARCH data) {
 
     Specification<Wallet> spec =
         (root, query, cb) -> {
@@ -60,6 +60,19 @@ public class WalletService {
           }
 
           conditions.add(cb.isNull(root.get("archivedAt")));
+
+          if (userId != null) {
+            var membership = query.subquery(Integer.class);
+            var member = membership.from(WalletMember.class);
+
+            membership
+                .select(cb.literal(1))
+                .where(
+                    cb.equal(member.get("wallet"), root),
+                    cb.equal(member.get("user").get("id"), userId));
+
+            conditions.add(cb.exists(membership));
+          }
 
           return cb.and(conditions.toArray(Predicate[]::new));
         };
@@ -146,6 +159,10 @@ public class WalletService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有錢包成員可以新增交易");
     }
 
+    if (wallet.getArchivedAt() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "錢包已封存，無法修改");
+    }
+
     List<WalletTransactionRequest.CREATE.TransactionItem> items = new ArrayList<>();
 
     for (var item : data) {
@@ -173,6 +190,9 @@ public class WalletService {
 
     if (!member_repo.existsByWallet_IdAndUser_IdAndRole(walletId, ownerId, MemberRole.OWNER)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有錢包擁有者可以新增成員");
+    }
+    if (wallet.getArchivedAt() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "錢包已封存，無法修改");
     }
 
     Set<String> userIds = new LinkedHashSet<>(data.userIds());
@@ -217,6 +237,10 @@ public class WalletService {
 
     if (!member_repo.existsByWallet_IdAndUser_IdAndRole(walletId, userId, MemberRole.OWNER)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有錢包擁有者可以封存錢包");
+    }
+
+    if (wallet.getArchivedAt() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "錢包已封存，無法修改");
     }
 
     wallet.archive();

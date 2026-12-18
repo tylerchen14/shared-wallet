@@ -43,7 +43,7 @@ public class Wallet extends BaseEntity {
     return name;
   }
 
-  public Instant getArchiveAt() {
+  public Instant getArchivedAt() {
     return archivedAt;
   }
 
