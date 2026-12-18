@@ -1,0 +1,2 @@
+ALTER TABLE wallet
+    ADD COLUMN archived_at TIMESTAMPTZ;

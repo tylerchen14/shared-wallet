@@ -1,14 +1,21 @@
 package com.tyler.shared_wallet.wallet;
 
+import com.tyler.shared_wallet.user.User;
+import com.tyler.shared_wallet.user.UserRepo;
 import com.tyler.shared_wallet.wallet.dto.WalletRequest;
 import com.tyler.shared_wallet.wallet.dto.WalletResponse;
 import com.tyler.shared_wallet.wallet.dto.WalletSearchResponse;
+import com.tyler.shared_wallet.wallet.member.WalletMember;
+import com.tyler.shared_wallet.wallet.member.WalletMemberRepo;
+import com.tyler.shared_wallet.wallet.member.enums.WalletMemberEnums.MemberRole;
 import com.tyler.shared_wallet.wallet_transaction.WalletTransactionService;
 import com.tyler.shared_wallet.wallet_transaction.dto.WalletTransactionRequest;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -22,12 +29,20 @@ public class WalletService {
   private final WalletRepo repo;
   private final WalletMapper mapper;
   private final WalletTransactionService transaction_service;
+  private final UserRepo user_repo;
+  private final WalletMemberRepo member_repo;
 
   public WalletService(
-      WalletRepo repo, WalletMapper mapper, WalletTransactionService transaction_service) {
+      WalletRepo repo,
+      WalletMapper mapper,
+      WalletTransactionService transaction_service,
+      UserRepo user_repo,
+      WalletMemberRepo member_repo) {
     this.repo = repo;
     this.mapper = mapper;
     this.transaction_service = transaction_service;
+    this.user_repo = user_repo;
+    this.member_repo = member_repo;
   }
 
   public List<WalletSearchResponse> search(WalletRequest.SEARCH data) {
@@ -43,6 +58,8 @@ public class WalletService {
           if (data.name() != null && !data.name().isBlank()) {
             conditions.add(cb.like(root.get("name"), "%" + data.name() + "%"));
           }
+
+          conditions.add(cb.isNull(root.get("archivedAt")));
 
           return cb.and(conditions.toArray(Predicate[]::new));
         };
@@ -71,18 +88,33 @@ public class WalletService {
                       })
                   .sum();
 
-          return new WalletSearchResponse(wallet.id(), wallet.name(), balance, activeTransactions);
+          return new WalletSearchResponse(
+              wallet.id(),
+              wallet.name(),
+              balance,
+              activeTransactions,
+              findMemberItems(wallet.id()));
         })
         .toList();
   }
 
   @Transactional
-  public WalletResponse create_batch(WalletRequest.CREATE data) {
+  public WalletResponse create_batch(String userId, WalletRequest.CREATE data) {
+
+    User owner =
+        user_repo
+            .findById(userId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到用戶"));
 
     Wallet wallet = repo.save(new Wallet(data.name()));
 
+    member_repo.save(new WalletMember(wallet, owner, MemberRole.OWNER));
+
+    List<WalletResponse.MemberItem> members =
+        List.of(new WalletResponse.MemberItem(owner.getId(), owner.getName(), MemberRole.OWNER));
+
     if (data.transactions() == null || data.transactions().isEmpty()) {
-      return new WalletResponse(wallet.getId(), wallet.getName(), List.of());
+      return new WalletResponse(wallet.getId(), wallet.getName(), List.of(), members);
     }
 
     List<WalletTransactionRequest.CREATE.TransactionItem> items = new ArrayList<>();
@@ -97,16 +129,22 @@ public class WalletService {
     var transactionRequest = new WalletTransactionRequest.CREATE(items);
     var transaction_result = transaction_service.batch_create(transactionRequest);
 
-    return mapper.toResponse(wallet, transaction_result);
+    WalletResponse response = mapper.toResponse(wallet, transaction_result);
+
+    return new WalletResponse(response.id(), response.name(), response.transactions(), members);
   }
 
   @Transactional
   public WalletResponse create_transactions(
-      List<WalletRequest.CREATE_TRANSACTION> data, String walletId) {
+      String userId, List<WalletRequest.CREATE_TRANSACTION> data, String walletId) {
 
     Wallet wallet =
         repo.findById(walletId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
+
+    if (!member_repo.existsByWallet_IdAndUser_Id(walletId, userId)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有錢包成員可以新增交易");
+    }
 
     List<WalletTransactionRequest.CREATE.TransactionItem> items = new ArrayList<>();
 
@@ -119,6 +157,68 @@ public class WalletService {
     var transactionRequst = new WalletTransactionRequest.CREATE(items);
     var createdTransactions = transaction_service.batch_create(transactionRequst);
 
-    return mapper.toResponse(wallet, createdTransactions);
+    WalletResponse response = mapper.toResponse(wallet, createdTransactions);
+
+    return new WalletResponse(
+        response.id(), response.name(), response.transactions(), findMemberItems(walletId));
+  }
+
+  @Transactional
+  public WalletResponse add_members(
+      String ownerId, String walletId, WalletRequest.ADD_MEMBERS data) {
+
+    Wallet wallet =
+        repo.findById(walletId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
+
+    if (!member_repo.existsByWallet_IdAndUser_IdAndRole(walletId, ownerId, MemberRole.OWNER)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有錢包擁有者可以新增成員");
+    }
+
+    Set<String> userIds = new LinkedHashSet<>(data.userIds());
+
+    List<WalletMember> members = new ArrayList<>();
+
+    for (String userId : userIds) {
+
+      User user =
+          user_repo
+              .findById(userId)
+              .orElseThrow(
+                  () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到用戶：" + userId));
+
+      if (member_repo.existsByWallet_IdAndUser_Id(walletId, userId)) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "使用者已是錢包成員");
+      }
+
+      members.add(new WalletMember(wallet, user, MemberRole.MEMBER));
+    }
+
+    member_repo.saveAll(members);
+
+    WalletResponse response = mapper.toResponse(wallet);
+    return new WalletResponse(
+        response.id(), response.name(), response.transactions(), findMemberItems(walletId));
+  }
+
+  private List<WalletResponse.MemberItem> findMemberItems(String walletId) {
+    return member_repo.findAllByWallet_Id(walletId).stream()
+        .map(member ->
+            new WalletResponse.MemberItem(
+                member.getUser().getId(), member.getUser().getName(), member.getRole()))
+        .toList();
+  }
+
+  @Transactional
+  public void delete(String userId, String walletId) {
+    Wallet wallet =
+        repo.findById(walletId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
+
+    if (!member_repo.existsByWallet_IdAndUser_IdAndRole(walletId, userId, MemberRole.OWNER)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "只有錢包擁有者可以封存錢包");
+    }
+
+    wallet.archive();
   }
 }

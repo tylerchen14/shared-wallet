@@ -1,12 +1,14 @@
 package com.tyler.shared_wallet.wallet;
 
+import com.tyler.shared_wallet.security.CurrentUser;
 import com.tyler.shared_wallet.wallet.dto.WalletRequest;
 import com.tyler.shared_wallet.wallet.dto.WalletResponse;
 import com.tyler.shared_wallet.wallet.dto.WalletSearchResponse;
-
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,20 +28,39 @@ public class WalletController {
   }
 
   @GetMapping
-  public List<WalletSearchResponse> search(@ParameterObject @ModelAttribute WalletRequest.SEARCH data) {
+  public List<WalletSearchResponse> search(
+      @ParameterObject @ModelAttribute WalletRequest.SEARCH data) {
     return service.search(data);
   }
 
   @PostMapping
-  public WalletResponse create(@Valid @RequestBody WalletRequest.CREATE data) {
+  public WalletResponse create(
+      @AuthenticationPrincipal CurrentUser currentUser,
+      @Valid @RequestBody WalletRequest.CREATE data) {
 
-    return service.create_batch(data);
+    return service.create_batch(currentUser.getId(), data);
+  }
+
+  @PostMapping("/{walletId}/members")
+  public WalletResponse add_members(
+      @AuthenticationPrincipal CurrentUser currentUser,
+      @PathVariable("walletId") String walletId,
+      @Valid @RequestBody WalletRequest.ADD_MEMBERS data) {
+    return service.add_members(currentUser.getId(), walletId, data);
   }
 
   @PostMapping("/{walletId}/transactions")
   public WalletResponse create_transactions(
+      @AuthenticationPrincipal CurrentUser currentUser,
       @Valid @RequestBody List<WalletRequest.CREATE_TRANSACTION> data,
       @PathVariable("walletId") String walletId) {
-    return service.create_transactions(data, walletId);
+    return service.create_transactions(currentUser.getId(), data, walletId);
+  }
+
+  @DeleteMapping("/{walletId}")
+  public void create_transactions(
+      @AuthenticationPrincipal CurrentUser currentUser, @PathVariable("walletId") String walletId) {
+
+    service.delete(currentUser.getId(), walletId);
   }
 }

@@ -1,17 +1,16 @@
 package com.tyler.shared_wallet.wallet;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
 import com.tyler.shared_wallet.base.BaseEntity;
 import com.tyler.shared_wallet.wallet_transaction.WalletTransaction;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "wallet")
@@ -27,6 +26,8 @@ public class Wallet extends BaseEntity {
   @OneToMany(mappedBy = "wallet")
   private List<WalletTransaction> transactions = new ArrayList<>();
 
+  private Instant archivedAt;
+
   protected Wallet() {}
 
   public Wallet(String name) {
@@ -40,6 +41,16 @@ public class Wallet extends BaseEntity {
 
   public String getName() {
     return name;
+  }
+
+  public Instant getArchiveAt() {
+    return archivedAt;
+  }
+
+  public void archive() {
+    if (archivedAt == null) {
+      archivedAt = Instant.now();
+    }
   }
 
   public List<WalletTransaction> getTransactions() {
