@@ -104,6 +104,7 @@ public class WalletService {
           return new WalletSearchResponse(
               wallet.id(),
               wallet.name(),
+              wallet.lowBalanceThreshold(),
               balance,
               activeTransactions,
               findMemberItems(wallet.id()));
@@ -119,7 +120,7 @@ public class WalletService {
             .findById(userId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到用戶"));
 
-    Wallet wallet = repo.save(new Wallet(data.name()));
+    Wallet wallet = repo.save(new Wallet(data.name(), data.lowBalanceThreshold()));
 
     member_repo.save(new WalletMember(wallet, owner, MemberRole.OWNER));
 
@@ -127,7 +128,8 @@ public class WalletService {
         List.of(new WalletResponse.MemberItem(owner.getId(), owner.getName(), MemberRole.OWNER));
 
     if (data.transactions() == null || data.transactions().isEmpty()) {
-      return new WalletResponse(wallet.getId(), wallet.getName(), List.of(), members);
+      return new WalletResponse(
+          wallet.getId(), wallet.getName(), wallet.getLowBalanceThreshold(), List.of(), members);
     }
 
     List<WalletTransactionRequest.CREATE.TransactionItem> items = new ArrayList<>();
@@ -144,7 +146,12 @@ public class WalletService {
 
     WalletResponse response = mapper.toResponse(wallet, transaction_result);
 
-    return new WalletResponse(response.id(), response.name(), response.transactions(), members);
+    return new WalletResponse(
+        response.id(),
+        response.name(),
+        response.lowBalanceThreshold(),
+        response.transactions(),
+        members);
   }
 
   @Transactional
@@ -177,7 +184,11 @@ public class WalletService {
     WalletResponse response = mapper.toResponse(wallet, createdTransactions);
 
     return new WalletResponse(
-        response.id(), response.name(), response.transactions(), findMemberItems(walletId));
+        response.id(),
+        response.name(),
+        response.lowBalanceThreshold(),
+        response.transactions(),
+        findMemberItems(walletId));
   }
 
   @Transactional
@@ -218,7 +229,11 @@ public class WalletService {
 
     WalletResponse response = mapper.toResponse(wallet);
     return new WalletResponse(
-        response.id(), response.name(), response.transactions(), findMemberItems(walletId));
+        response.id(),
+        response.name(),
+        response.lowBalanceThreshold(),
+        response.transactions(),
+        findMemberItems(walletId));
   }
 
   private List<WalletResponse.MemberItem> findMemberItems(String walletId) {
@@ -244,5 +259,34 @@ public class WalletService {
     }
 
     wallet.archive();
+  }
+
+  @Transactional
+  public WalletResponse update_balance_threshold(
+      String userId, String walletId, WalletRequest.UPDATE_THRESHOLD data) {
+
+    Wallet wallet =
+        repo.findById(walletId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
+
+    WalletMember member =
+        member_repo
+            .findByWallet_IdAndUser_Id(walletId, userId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "無權操作此錢包"));
+
+    if (member.getRole() != MemberRole.OWNER) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "僅錢包擁有者可以修改提醒門檻");
+    }
+
+    wallet.setLowBalanceThreshold(data.lowBalanceThreshold());
+
+    WalletResponse response = mapper.toResponse(wallet);
+
+    return new WalletResponse(
+        response.id(),
+        response.name(),
+        response.lowBalanceThreshold(),
+        response.transactions(),
+        findMemberItems(walletId));
   }
 }

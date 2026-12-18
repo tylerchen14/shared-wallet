@@ -5,7 +5,11 @@ import com.tyler.shared_wallet.wallet_transaction.enums.WalletTransactionEnums.T
 import java.util.List;
 
 public record WalletResponse(
-    String id, String name, List<TransactionItem> transactions, List<MemberItem> members) {
+    String id,
+    String name,
+    Integer lowBalanceThreshold,
+    List<TransactionItem> transactions,
+    List<MemberItem> members) {
 
   public record TransactionItem(
       String id, TransactionType type, String name, Integer amount, String reversalOfId) {}

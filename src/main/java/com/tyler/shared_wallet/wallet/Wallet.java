@@ -28,11 +28,14 @@ public class Wallet extends BaseEntity {
 
   private Instant archivedAt;
 
+  private Integer lowBalanceThreshold;
+
   protected Wallet() {}
 
-  public Wallet(String name) {
+  public Wallet(String name, Integer lowBalanceThreshold) {
     this.id = "wallet_" + UUID.randomUUID();
     this.name = name;
+    this.lowBalanceThreshold = lowBalanceThreshold;
   }
 
   public String getId() {
@@ -55,5 +58,13 @@ public class Wallet extends BaseEntity {
 
   public List<WalletTransaction> getTransactions() {
     return transactions;
+  }
+
+  public Integer getLowBalanceThreshold() {
+    return lowBalanceThreshold;
+  }
+
+  public void setLowBalanceThreshold(Integer lowBalanceThreshold) {
+    this.lowBalanceThreshold = lowBalanceThreshold;
   }
 }

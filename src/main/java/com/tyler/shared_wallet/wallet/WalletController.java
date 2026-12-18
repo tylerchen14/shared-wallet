@@ -12,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -71,5 +72,14 @@ public class WalletController {
       @AuthenticationPrincipal CurrentUser currentUser, @PathVariable("walletId") String walletId) {
 
     service.delete(currentUser.getId(), walletId);
+  }
+
+  @PatchMapping("/{walletId}/low-balance-threshold")
+  public WalletResponse update_balance_threshold(
+      @AuthenticationPrincipal CurrentUser currentUser,
+      @PathVariable("walletId") String walletId,
+      @Valid @RequestBody WalletRequest.UPDATE_THRESHOLD data) {
+
+    return service.update_balance_threshold(currentUser.getId(), walletId, data);
   }
 }
