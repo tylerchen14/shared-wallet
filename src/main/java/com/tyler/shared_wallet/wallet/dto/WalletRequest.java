@@ -4,6 +4,7 @@ import com.tyler.shared_wallet.wallet_transaction.enums.WalletTransactionEnums;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.util.List;
 
@@ -28,5 +29,5 @@ public class WalletRequest {
   public record ADD_MEMBERS(@NotEmpty List<@NotBlank String> userIds) {}
 
   @Schema(name = "WalletRequestUpdateBalance")
-  public record UPDATE_THRESHOLD(@PositiveOrZero Integer lowBalanceThreshold) {}
+  public record UPDATE_THRESHOLD(@NotNull @PositiveOrZero Integer lowBalanceThreshold) {}
 }

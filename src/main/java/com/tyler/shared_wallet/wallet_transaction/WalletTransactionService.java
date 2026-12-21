@@ -1,6 +1,8 @@
 package com.tyler.shared_wallet.wallet_transaction;
 
 import com.tyler.shared_wallet.wallet.Wallet;
+import com.tyler.shared_wallet.wallet.WalletBalanceService;
+import com.tyler.shared_wallet.wallet.WalletLowBalanceService;
 import com.tyler.shared_wallet.wallet.WalletRepo;
 import com.tyler.shared_wallet.wallet_transaction.dto.WalletTransactionRequest;
 import com.tyler.shared_wallet.wallet_transaction.dto.WalletTransactionResponse;
@@ -24,11 +26,20 @@ public class WalletTransactionService {
 
   private final WalletRepo wallet_repo;
 
+  private final WalletBalanceService balance_service;
+  private final WalletLowBalanceService check_low_balance_service;
+
   public WalletTransactionService(
-      WalletTransactionRepo repo, WalletTransactionMapper mapper, WalletRepo wallet_repo) {
+      WalletTransactionRepo repo,
+      WalletTransactionMapper mapper,
+      WalletRepo wallet_repo,
+      WalletBalanceService balance_service,
+      WalletLowBalanceService check_low_balance_service) {
     this.repo = repo;
     this.mapper = mapper;
     this.wallet_repo = wallet_repo;
+    this.balance_service = balance_service;
+    this.check_low_balance_service = check_low_balance_service;
   }
 
   @Transactional(readOnly = true)
@@ -75,9 +86,12 @@ public class WalletTransactionService {
         data.transaction().stream().map(item -> item.wallet_id()).distinct().sorted().toList();
 
     Map<String, Wallet> wallets = new HashMap<>();
+    Map<String, Long> previousBalances = new HashMap<>();
 
     for (String walletId : walletIds) {
       wallets.put(walletId, lockWallet(walletId));
+
+      previousBalances.put(walletId, balance_service.calculateBalance(walletId));
     }
 
     List<WalletTransaction> transactions = new ArrayList<>();
@@ -89,13 +103,20 @@ public class WalletTransactionService {
           new WalletTransaction(item.type(), item.name(), item.amount(), wallet, null));
     }
 
-    return repo.saveAll(transactions).stream().map(mapper::toResponse).toList();
+    List<WalletTransaction> savedTransactions = repo.saveAllAndFlush(transactions);
+
+    for (String walletId : walletIds) {
+      check_low_balance_service.checkAndPublish(
+          wallets.get(walletId), previousBalances.get(walletId));
+    }
+
+    return savedTransactions.stream().map(mapper::toResponse).toList();
   }
 
   @Transactional
   public WalletTransactionResponse reverse(String transactionId) {
 
-    lockWalletByTransactionId(transactionId);
+    Wallet wallet = lockWalletByTransactionId(transactionId);
 
     WalletTransaction original =
         repo.findById(transactionId)
@@ -109,6 +130,8 @@ public class WalletTransactionService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "此交易已被沖銷");
     }
 
+    long previousBalance = balance_service.calculateBalance(wallet.getId());
+
     TransactionType reverseType =
         switch (original.getType()) {
           case TOP_UP -> TransactionType.EXPENSE;
@@ -117,16 +140,20 @@ public class WalletTransactionService {
 
     WalletTransaction reversal =
         new WalletTransaction(
-            reverseType, original.getName(), original.getAmount(), original.getWallet(), original);
+            reverseType, original.getName(), original.getAmount(), wallet, original);
 
-    return mapper.toResponse(repo.save(reversal));
+    WalletTransaction savedReversal = repo.saveAndFlush(reversal);
+
+    check_low_balance_service.checkAndPublish(wallet, previousBalance);
+
+    return mapper.toResponse(savedReversal);
   }
 
   @Transactional
   public WalletTransactionResponse update(
       String transactionId, WalletTransactionRequest.UPDATE data) {
 
-      lockWalletByTransactionId(transactionId);
+    lockWalletByTransactionId(transactionId);
 
     WalletTransaction transaction =
         repo.findById(transactionId)

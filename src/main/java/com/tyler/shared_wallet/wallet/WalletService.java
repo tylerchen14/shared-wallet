@@ -32,6 +32,7 @@ public class WalletService {
   private final UserRepo user_repo;
   private final WalletMemberRepo member_repo;
   private final WalletBalanceService balance_service;
+  private final WalletLowBalanceService check_low_balance_service;
 
   public WalletService(
       WalletRepo repo,
@@ -39,13 +40,15 @@ public class WalletService {
       WalletTransactionService transaction_service,
       UserRepo user_repo,
       WalletMemberRepo member_repo,
-      WalletBalanceService balance_service) {
+      WalletBalanceService balance_service,
+      WalletLowBalanceService check_low_balance_service) {
     this.repo = repo;
     this.mapper = mapper;
     this.transaction_service = transaction_service;
     this.user_repo = user_repo;
     this.member_repo = member_repo;
     this.balance_service = balance_service;
+    this.check_low_balance_service = check_low_balance_service;
   }
 
   public List<WalletSearchResponse> search(String userId, WalletRequest.SEARCH data) {
@@ -140,6 +143,8 @@ public class WalletService {
 
     var transactionRequest = new WalletTransactionRequest.CREATE(items);
     var transaction_result = transaction_service.batch_create(transactionRequest);
+
+    check_low_balance_service.checkInitialBalanceAndPublish(wallet);
 
     WalletResponse response = mapper.toResponse(wallet, transaction_result);
 
@@ -271,11 +276,19 @@ public class WalletService {
             .findByWallet_IdAndUser_Id(walletId, userId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "無權操作此錢包"));
 
+    if (wallet.getArchivedAt() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "錢包已封存，無法修改");
+    }
+
     if (member.getRole() != MemberRole.OWNER) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "僅錢包擁有者可以修改提醒門檻");
     }
 
+    Integer previousThreshold = wallet.getLowBalanceThreshold();
+
     wallet.setLowBalanceThreshold(data.lowBalanceThreshold());
+
+    check_low_balance_service.checkThresholdChangeAndPublish(wallet, previousThreshold);
 
     WalletResponse response = mapper.toResponse(wallet);
 
