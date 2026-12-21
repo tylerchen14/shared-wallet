@@ -1,14 +1,22 @@
 package com.tyler.shared_wallet.wallet;
 
+import com.tyler.shared_wallet.wallet.event.WalletLowBalanceEvent;
+import java.time.Instant;
+import java.util.UUID;
+
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
 public class WalletLowBalanceService {
 
   private final WalletBalanceService balance_service;
+  private final ApplicationEventPublisher event_publisher;
 
-  public WalletLowBalanceService(WalletBalanceService balance_service) {
+  public WalletLowBalanceService(
+      WalletBalanceService balance_service, ApplicationEventPublisher event_publisher) {
     this.balance_service = balance_service;
+    this.event_publisher = event_publisher;
   }
 
   public void checkAndPublish(Wallet wallet, long previousBalance) {
@@ -21,7 +29,9 @@ public class WalletLowBalanceService {
 
     long currentBalance = balance_service.calculateBalance(wallet.getId());
 
-    if (previousBalance > threshold && currentBalance <= threshold) {}
+    if (previousBalance > threshold && currentBalance <= threshold) {
+      publish(wallet, currentBalance);
+    }
   }
 
   public void checkThresholdChangeAndPublish(Wallet wallet, Integer previousThreshold) {
@@ -34,11 +44,13 @@ public class WalletLowBalanceService {
 
     long currentBalance = balance_service.calculateBalance(wallet.getId());
 
-    boolean waslow = previousThreshold != null && currentBalance <= previousThreshold;
+    boolean wasLow = previousThreshold != null && currentBalance <= previousThreshold;
 
     boolean isLow = currentBalance <= currentThreshold;
 
-    if (!waslow && isLow) {}
+    if (!wasLow && isLow) {
+      publish(wallet, currentBalance);
+    }
   }
 
   public void checkInitialBalanceAndPublish(Wallet wallet) {
@@ -51,6 +63,20 @@ public class WalletLowBalanceService {
 
     long currentBalance = balance_service.calculateBalance(wallet.getId());
 
-    if (currentBalance <= threshold) {}
+    if (currentBalance <= threshold) {
+      publish(wallet, currentBalance);
+    }
+  }
+
+  private void publish(Wallet wallet, long currentBalance) {
+    WalletLowBalanceEvent event =
+        new WalletLowBalanceEvent(
+            "event_" + UUID.randomUUID(),
+            wallet.getId(),
+            currentBalance,
+            wallet.getLowBalanceThreshold(),
+            Instant.now());
+
+    event_publisher.publishEvent(event);
   }
 }
