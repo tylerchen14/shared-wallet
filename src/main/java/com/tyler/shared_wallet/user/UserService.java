@@ -57,6 +57,11 @@ public class UserService {
 
   @Transactional
   public UserResponse create(UserRequest.CREATE data) {
+    return create(data, UserRole.USER);
+  }
+
+  @Transactional
+  public UserResponse create(UserRequest.CREATE data, UserRole role) {
 
     if (repo.existsByAccount(data.account())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "此帳號已被使用");
@@ -64,7 +69,7 @@ public class UserService {
 
     String passwordHash = encoder.encode(data.password());
 
-    User user = new User(data.name(), data.account(), passwordHash, UserRole.USER);
+    User user = new User(data.name(), data.account(), passwordHash, role);
 
     return mapper.toResponse(repo.save(user));
   }

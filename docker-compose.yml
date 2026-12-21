@@ -25,12 +25,21 @@ services:
         volumes:
             - postgres_data:/var/lib/postgresql/data
         healthcheck:
-            test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+            test: [ "CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\"" ]
             interval: 5s
             timeout: 5s
             retries: 10
             start_period: 10s
 
+    redis:
+        image: redis:7.2
+        ports:
+            - "6388:6379"
+        volumes:
+            - redis_data:/data
 
 volumes:
     postgres_data:
+        name: shared-wallet-postgres-data
+    redis_data:
+        name: shared-wallet-redis-data
