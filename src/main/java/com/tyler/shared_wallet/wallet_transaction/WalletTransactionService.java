@@ -7,7 +7,9 @@ import com.tyler.shared_wallet.wallet_transaction.dto.WalletTransactionResponse;
 import com.tyler.shared_wallet.wallet_transaction.enums.WalletTransactionEnums.TransactionType;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ public class WalletTransactionService {
     this.wallet_repo = wallet_repo;
   }
 
+  @Transactional(readOnly = true)
   public List<WalletTransactionResponse> search(WalletTransactionRequest.SEARCH data) {
 
     Specification<WalletTransaction> spec =
@@ -67,13 +70,20 @@ public class WalletTransactionService {
 
   @Transactional
   public List<WalletTransactionResponse> batch_create(WalletTransactionRequest.CREATE data) {
+
+    List<String> walletIds =
+        data.transaction().stream().map(item -> item.wallet_id()).distinct().sorted().toList();
+
+    Map<String, Wallet> wallets = new HashMap<>();
+
+    for (String walletId : walletIds) {
+      wallets.put(walletId, lockWallet(walletId));
+    }
+
     List<WalletTransaction> transactions = new ArrayList<>();
 
     for (var item : data.transaction()) {
-      Wallet wallet =
-          wallet_repo
-              .findById(item.wallet_id())
-              .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到錢包"));
+      Wallet wallet = wallets.get(item.wallet_id());
 
       transactions.add(
           new WalletTransaction(item.type(), item.name(), item.amount(), wallet, null));
@@ -84,6 +94,9 @@ public class WalletTransactionService {
 
   @Transactional
   public WalletTransactionResponse reverse(String transactionId) {
+
+    lockWalletByTransactionId(transactionId);
+
     WalletTransaction original =
         repo.findById(transactionId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此交易"));
@@ -113,6 +126,8 @@ public class WalletTransactionService {
   public WalletTransactionResponse update(
       String transactionId, WalletTransactionRequest.UPDATE data) {
 
+      lockWalletByTransactionId(transactionId);
+
     WalletTransaction transaction =
         repo.findById(transactionId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到交易項目"));
@@ -124,5 +139,26 @@ public class WalletTransactionService {
     mapper.update(transaction, data);
 
     return mapper.toResponse(transaction);
+  }
+
+  private Wallet lockWallet(String walletId) {
+    Wallet wallet =
+        wallet_repo
+            .findByIdForUpdate(walletId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到錢包"));
+
+    if (wallet.getArchivedAt() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "錢包已封存，無法修改");
+    }
+
+    return wallet;
+  }
+
+  private Wallet lockWalletByTransactionId(String transactionId) {
+    String walletId =
+        repo.findWalletIdByTransactionId(transactionId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到交易項目"));
+
+    return lockWallet(walletId);
   }
 }

@@ -31,18 +31,21 @@ public class WalletService {
   private final WalletTransactionService transaction_service;
   private final UserRepo user_repo;
   private final WalletMemberRepo member_repo;
+  private final WalletBalanceService balance_service;
 
   public WalletService(
       WalletRepo repo,
       WalletMapper mapper,
       WalletTransactionService transaction_service,
       UserRepo user_repo,
-      WalletMemberRepo member_repo) {
+      WalletMemberRepo member_repo,
+      WalletBalanceService balance_service) {
     this.repo = repo;
     this.mapper = mapper;
     this.transaction_service = transaction_service;
     this.user_repo = user_repo;
     this.member_repo = member_repo;
+    this.balance_service = balance_service;
   }
 
   public List<WalletSearchResponse> search(String userId, WalletRequest.SEARCH data) {
@@ -78,36 +81,30 @@ public class WalletService {
         };
 
     return repo.findAll(spec).stream()
-        .map(mapper::toResponse)
         .map(wallet -> {
+          long balance = balance_service.calculateBalance(wallet.getId());
+
+          WalletResponse res = mapper.toResponse(wallet);
+
           var reversedIds =
-              wallet.transactions().stream()
+              res.transactions().stream()
                   .map(WalletResponse.TransactionItem::reversalOfId)
                   .filter(Objects::nonNull)
                   .collect(Collectors.toSet());
 
           var activeTransactions =
-              wallet.transactions().stream()
+              res.transactions().stream()
                   .filter(transaction -> transaction.reversalOfId() == null)
                   .filter(transaction -> !reversedIds.contains(transaction.id()))
                   .toList();
 
-          long balance =
-              activeTransactions.stream()
-                  .mapToLong(transaction ->
-                      switch (transaction.type()) {
-                        case TOP_UP -> transaction.amount().longValue();
-                        case EXPENSE -> -transaction.amount().longValue();
-                      })
-                  .sum();
-
           return new WalletSearchResponse(
-              wallet.id(),
-              wallet.name(),
-              wallet.lowBalanceThreshold(),
+              res.id(),
+              res.name(),
+              res.lowBalanceThreshold(),
               balance,
               activeTransactions,
-              findMemberItems(wallet.id()));
+              findMemberItems(res.id()));
         })
         .toList();
   }
@@ -159,7 +156,7 @@ public class WalletService {
       String userId, List<WalletRequest.CREATE_TRANSACTION> data, String walletId) {
 
     Wallet wallet =
-        repo.findById(walletId)
+        repo.findByIdForUpdate(walletId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
 
     if (!member_repo.existsByWallet_IdAndUser_Id(walletId, userId)) {
@@ -196,7 +193,7 @@ public class WalletService {
       String ownerId, String walletId, WalletRequest.ADD_MEMBERS data) {
 
     Wallet wallet =
-        repo.findById(walletId)
+        repo.findByIdForUpdate(walletId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
 
     if (!member_repo.existsByWallet_IdAndUser_IdAndRole(walletId, ownerId, MemberRole.OWNER)) {
@@ -247,7 +244,7 @@ public class WalletService {
   @Transactional
   public void delete(String userId, String walletId) {
     Wallet wallet =
-        repo.findById(walletId)
+        repo.findByIdForUpdate(walletId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
 
     if (!member_repo.existsByWallet_IdAndUser_IdAndRole(walletId, userId, MemberRole.OWNER)) {
@@ -266,7 +263,7 @@ public class WalletService {
       String userId, String walletId, WalletRequest.UPDATE_THRESHOLD data) {
 
     Wallet wallet =
-        repo.findById(walletId)
+        repo.findByIdForUpdate(walletId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到此錢包"));
 
     WalletMember member =
