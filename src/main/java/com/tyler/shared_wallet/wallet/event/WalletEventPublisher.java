@@ -6,8 +6,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 public class WalletEventPublisher {
@@ -20,8 +18,7 @@ public class WalletEventPublisher {
     this.redis = redis;
   }
 
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  public void handle(WalletLowBalanceEvent event) {
+  public void publish(WalletLowBalanceEvent event) {
 
     Map<String, String> message =
         Map.of(
@@ -37,6 +34,10 @@ public class WalletEventPublisher {
             String.valueOf(event.threshold()));
 
     RecordId recordId = redis.opsForStream().add(STREAM, message);
+
+    if (recordId == null) {
+      throw new IllegalStateException("Redis 事件發送失敗");
+    }
 
     log.info("Published wallet event: eventId={}, recordId={}", event.eventId(), recordId);
   }

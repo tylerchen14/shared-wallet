@@ -3,7 +3,7 @@ package com.tyler.shared_wallet.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app")
-public record ApplicationProperties(Notification notification) {
+public record ApplicationProperties(Notification notification, Outbox outbox) {
 
   public record Notification(
       int maxDeliveryCount,
@@ -11,4 +11,6 @@ public record ApplicationProperties(Notification notification) {
       long retryIntervalMs,
       int batchSize,
       long commandTimeoutSeconds) {}
+
+  public record Outbox(int maxRetries, long retryIntervalMs) {}
 }

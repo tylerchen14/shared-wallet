@@ -5,6 +5,7 @@ import com.tyler.shared_wallet.wallet.dto.WalletRequest;
 import com.tyler.shared_wallet.wallet.dto.WalletResponse;
 import com.tyler.shared_wallet.wallet.dto.WalletSearchResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import java.util.List;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
@@ -61,7 +62,7 @@ public class WalletController {
   @PostMapping("/{walletId}/transactions")
   public WalletResponse create_transactions(
       @AuthenticationPrincipal CurrentUser currentUser,
-      @Valid @RequestBody List<WalletRequest.CREATE_TRANSACTION> data,
+      @RequestBody @NotEmpty List<WalletRequest.@Valid CREATE_TRANSACTION> data,
       @PathVariable("walletId") String walletId) {
     return service.create_transactions(currentUser.getId(), data, walletId);
   }

@@ -1,22 +1,24 @@
 package com.tyler.shared_wallet.wallet;
 
+import com.tyler.shared_wallet.outbox.OutboxService;
 import com.tyler.shared_wallet.wallet.event.WalletLowBalanceEvent;
 import java.time.Instant;
 import java.util.UUID;
-
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
 public class WalletLowBalanceService {
 
   private final WalletBalanceService balance_service;
-  private final ApplicationEventPublisher event_publisher;
+
+  private final OutboxService outbox_service;
 
   public WalletLowBalanceService(
-      WalletBalanceService balance_service, ApplicationEventPublisher event_publisher) {
+      WalletBalanceService balance_service, OutboxService outbox_service) {
+
     this.balance_service = balance_service;
-    this.event_publisher = event_publisher;
+
+    this.outbox_service = outbox_service;
   }
 
   public void checkAndPublish(Wallet wallet, long previousBalance) {
@@ -77,6 +79,6 @@ public class WalletLowBalanceService {
             wallet.getLowBalanceThreshold(),
             Instant.now());
 
-    event_publisher.publishEvent(event);
+    outbox_service.save(event.eventId(), "wallet.balance.low", event.walletId(), event);
   }
 }
