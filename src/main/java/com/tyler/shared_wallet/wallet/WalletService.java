@@ -124,8 +124,16 @@ public class WalletService {
 
     member_repo.save(new WalletMember(wallet, owner, MemberRole.OWNER));
 
+    if (data.memberIds() != null && !data.memberIds().isEmpty()) {
+      add_members(userId, wallet.getId(), new WalletRequest.ADD_MEMBERS(data.memberIds()));
+    }
+
     List<WalletResponse.MemberItem> members =
-        List.of(new WalletResponse.MemberItem(owner.getId(), owner.getName(), MemberRole.OWNER));
+        member_repo.findAllByWallet_Id(wallet.getId()).stream()
+            .map(member ->
+                new WalletResponse.MemberItem(
+                    member.getUser().getId(), member.getUser().getName(), member.getRole()))
+            .toList();
 
     if (data.transactions() == null || data.transactions().isEmpty()) {
       return new WalletResponse(

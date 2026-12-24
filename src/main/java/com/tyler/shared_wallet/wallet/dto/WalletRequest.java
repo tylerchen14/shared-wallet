@@ -1,12 +1,14 @@
 package com.tyler.shared_wallet.wallet.dto;
 
+import java.util.List;
+
 import com.tyler.shared_wallet.wallet_transaction.enums.WalletTransactionEnums;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
-import java.util.List;
 
 public class WalletRequest {
 
@@ -15,7 +17,10 @@ public class WalletRequest {
 
   @Schema(name = "WalletRequestCREATE")
   public record CREATE(
-      String name, List<TransactionItem> transactions, Integer lowBalanceThreshold) {
+      String name,
+      List<TransactionItem> transactions,
+      Integer lowBalanceThreshold,
+      List<String> memberIds) {
 
     public record TransactionItem(
         WalletTransactionEnums.TransactionType type, String name, Integer amount) {}

@@ -14,6 +14,9 @@ import org.springframework.web.server.ResponseStatusException;
 import com.tyler.shared_wallet.notification.dto.NotificationRequest;
 import com.tyler.shared_wallet.notification.dto.NotificationResponse;
 import com.tyler.shared_wallet.notification.dto.NotificationSearchResponse;
+import com.tyler.shared_wallet.notification.enums.NotificationEnums.NotificationType;
+import com.tyler.shared_wallet.wallet.member.WalletMember;
+import com.tyler.shared_wallet.wallet.member.WalletMemberRepo;
 
 import jakarta.persistence.criteria.Predicate;
 
@@ -23,9 +26,13 @@ public class NotificationService {
   private final NotificationRepo repo;
   private final NotificationMapper mapper;
 
-  public NotificationService(NotificationRepo repo, NotificationMapper mapper) {
+  private final WalletMemberRepo member_repo;
+
+  public NotificationService(
+      NotificationRepo repo, NotificationMapper mapper, WalletMemberRepo member_repo) {
     this.repo = repo;
     this.mapper = mapper;
+    this.member_repo = member_repo;
   }
 
   @Transactional(readOnly = true)
@@ -72,5 +79,30 @@ public class NotificationService {
   public void markAllAsRead(String userId) {
 
     repo.markAllAsRead(userId, Instant.now());
+  }
+
+  @Transactional
+  public void createLowBalanceNotifications(String eventId, String walletId, Long balance) {
+
+    List<WalletMember> members = member_repo.findAllByWallet_Id(walletId);
+
+    List<Notification> notifications = new ArrayList<>();
+
+    for (WalletMember member : members) {
+
+      Integer threshold = member.getWallet().getLowBalanceThreshold();
+
+      Notification notification =
+          new Notification(
+              eventId,
+              member.getUser(),
+              member.getWallet(),
+              NotificationType.LOW_BALANCE,
+              "錢包餘額不足，目前剩餘" + balance + " 元" + "，請儲值至 " + threshold + " 元");
+
+      notifications.add(notification);
+    }
+
+    repo.saveAll(notifications);
   }
 }

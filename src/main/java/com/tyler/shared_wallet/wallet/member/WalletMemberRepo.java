@@ -16,4 +16,5 @@ public interface WalletMemberRepo
   Optional<WalletMember> findByWallet_IdAndUser_Id(String walletId, String userId);
 
   List<WalletMember> findAllByWallet_Id(String walletId);
+
 }
