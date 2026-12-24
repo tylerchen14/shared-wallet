@@ -26,4 +26,15 @@ public interface NotificationRepo
 
       """)
   int markAllAsRead(@Param("userId") String userId, @Param("now") Instant now);
+
+  @Modifying
+  @Query(
+      value =
+          """
+          INSERT INTO processed_notification_event (event_id)
+          VALUES (:eventId)
+          ON CONFLICT (event_id) DO NOTHING
+          """,
+      nativeQuery = true)
+  int claimEvent(@Param("eventId") String eventId);
 }

@@ -1,24 +1,21 @@
 package com.tyler.shared_wallet.notification;
 
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
 import com.tyler.shared_wallet.notification.dto.NotificationRequest;
 import com.tyler.shared_wallet.notification.dto.NotificationResponse;
 import com.tyler.shared_wallet.notification.dto.NotificationSearchResponse;
 import com.tyler.shared_wallet.notification.enums.NotificationEnums.NotificationType;
 import com.tyler.shared_wallet.wallet.member.WalletMember;
 import com.tyler.shared_wallet.wallet.member.WalletMemberRepo;
-
 import jakarta.persistence.criteria.Predicate;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class NotificationService {
@@ -83,6 +80,10 @@ public class NotificationService {
 
   @Transactional
   public void createLowBalanceNotifications(String eventId, String walletId, Long balance) {
+
+    if (repo.claimEvent(eventId) == 0) {
+      return;
+    }
 
     List<WalletMember> members = member_repo.findAllByWallet_Id(walletId);
 
